@@ -33,8 +33,16 @@ Requirements
     LibreOffice on PATH (soffice) for Word/PDF conversions
 
 Every variant is recorded in <output>/manifest.csv with status ok, skipped, or
-error. A missing optional dependency produces a "skipped" row with the reason,
+error. A missing library or tool produces a "skipped" row with the reason,
 never a crash.
+
+Output names start with a source key built from the source path and extension
+(claim_001.docx -> claim_001_docx), so claim_001.docx and claim_001.pdf never collide.
+
+Library use (for example inside a Foundry transform)
+    rows = run_batch(sources, write_output, ground_truth=..., options=make_options(dpi=200))
+`sources` yields (relative path, opener) pairs and `write_output(relative_path, local_path)`
+stores one perturbed file; the module itself has no storage or platform dependency.
 """
 from __future__ import annotations
 
@@ -51,8 +59,8 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Callable
+from pathlib import Path, PurePosixPath
+from typing import BinaryIO, Callable, Iterable
 
 from PIL import Image, ImageSequence
 
@@ -109,6 +117,14 @@ def derived_rng(seed: int, *parts: object) -> random.Random:
 
 def slug(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "_", str(text)).strip("_").lower() or "field"
+
+
+def source_key(rel_path: str) -> str:
+    """Folder name and file-name prefix for a source. Path separators and the extension
+    dot become underscores: "2026/q1/claim 7.pdf" -> "2026_q1_claim_7_pdf"."""
+    path = PurePosixPath(str(rel_path).replace("\\", "/"))
+    stem = "_".join(path.with_suffix("").parts)
+    return re.sub(r"[^\w.-]+", "_", f"{stem}_{path.suffix.lstrip('.').lower()}").strip("_")
 
 
 def classify(path: Path) -> str | None:
@@ -560,12 +576,18 @@ class Ctx:
     work: Path
     opts: argparse.Namespace
     fields: dict | None
+    rel_path: str = ""             # source path as recorded in the manifest
+    key: str = ""                  # output folder and file-name prefix
     rows: list = field(default_factory=list)
     _cache: dict = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        self.rel_path = self.rel_path or self.source.name
+        self.key = self.key or source_key(self.rel_path)
+
     # ---- derived inputs (cached) ----
     def rng(self, *parts: object) -> random.Random:
-        return derived_rng(self.opts.seed, self.source.name, *parts)
+        return derived_rng(self.opts.seed, self.rel_path, *parts)
 
     def _cached(self, key: str, compute: Callable[[], object]):
         if key not in self._cache:
@@ -600,7 +622,7 @@ class Ctx:
         def compute() -> Path:
             native = self.native_pdf()
             if self.kind == "pdf" and count_form_fields(native):
-                flat = self.work / f"flat_{slug(self.source.stem)}.pdf"
+                flat = self.work / f"flat_{slug(self.key)}.pdf"
                 flatten_pdf_forms(native, flat)
                 return flat
             return native
@@ -625,16 +647,16 @@ class Ctx:
 
     # ---- manifest ----
     def out_path(self, pid: str, variant: str, ext: str) -> Path:
-        folder = self.out_root / self.source.stem
+        folder = self.out_root / self.key
         folder.mkdir(parents=True, exist_ok=True)
-        return folder / f"{self.source.stem}__{pid}_{variant}{ext}"
+        return folder / f"{self.key}__{pid}_{variant}{ext}"
 
     def _record(self, pid: str, variant: str, out: Path | None, params: dict, expected: str,
                 status: str, note: str) -> None:
         ok = status == "ok" and out is not None
         self.rows.append({
-            "variant_id": f"{self.source.stem}__{pid}_{variant}",
-            "source_file": self.source.name,
+            "variant_id": f"{self.key}__{pid}_{variant}",
+            "source_file": self.rel_path,
             "source_kind": self.kind,
             "source_sha256": self._cached("source_sha", lambda: sha256(self.source)),
             "perturbation_id": pid,
@@ -666,6 +688,9 @@ class Ctx:
         except Skip as exc:
             out.unlink(missing_ok=True)
             self._record(pid, name, None, merged, expected, "skipped", str(exc))
+        except ImportError as exc:
+            out.unlink(missing_ok=True)
+            self._record(pid, name, None, merged, expected, "skipped", f"library not installed: {exc.name or exc}")
         except Exception as exc:  # one failed variant never stops the run
             out.unlink(missing_ok=True)
             self._record(pid, name, None, merged, expected, "error", f"{type(exc).__name__}: {exc}")
@@ -1002,7 +1027,7 @@ def a8_embedded_content(ctx: Ctx) -> None:
         max_w = section.page_width - section.left_margin - section.right_margin
         max_h = section.page_height - section.top_margin - section.bottom_margin - Inches(0.4)
         for index, img in enumerate(pages):
-            tmp = ctx.work / f"embed_{slug(ctx.source.stem)}_{index}.png"
+            tmp = ctx.work / f"embed_{slug(ctx.key)}_{index}.png"
             img.save(tmp, format="PNG")
             width = min(int(max_w), int(max_h * img.width / img.height))
             doc.add_picture(str(tmp), width=width)
@@ -1076,58 +1101,162 @@ PERTURBATIONS: dict[str, Callable[[Ctx], None]] = {
 
 
 # --------------------------------------------------------------------------- #
+# Library API
+# --------------------------------------------------------------------------- #
+DEFAULT_OPTIONS = {
+    "only": tuple(PERTURBATIONS),   # perturbation IDs to run
+    "dpi": 200,                     # rasterization resolution
+    "seed": 20261207,               # base random seed
+    "ocr_noise": (0.05, 0.15),      # A4: probability of replacing each confusable character
+    "header_footer_fields": 2,      # A7: field paragraphs moved into the header or footer
+    "truncate_fraction": 0.5,       # A9: share of bytes kept
+    "password": "robustness-test",  # A9: password for protected files
+    "heic_quality": 90,             # A3: HEIC quality (-1 for lossless)
+}
+
+
+def make_options(**overrides) -> argparse.Namespace:
+    """Options object for perturb_file / run_batch. Unknown names raise an error."""
+    unknown = sorted(set(overrides) - set(DEFAULT_OPTIONS))
+    if unknown:
+        raise ValueError(f"unknown option(s): {', '.join(unknown)}")
+    values = {**DEFAULT_OPTIONS, **overrides}
+    only = values["only"]
+    only = only.split(",") if isinstance(only, str) else list(only)
+    values["only"] = [str(x).strip().upper() for x in only if str(x).strip()]
+    bad = [x for x in values["only"] if x not in PERTURBATIONS]
+    if bad:
+        raise ValueError(f"unknown perturbation id(s): {', '.join(bad)}")
+    noise = values["ocr_noise"]
+    noise = noise.split(",") if isinstance(noise, str) else list(noise)
+    values["ocr_noise"] = [float(x) for x in noise if str(x).strip()]
+    return argparse.Namespace(**values)
+
+
+def ground_truth_from_records(records: Iterable[dict], source_col: str = "source_file",
+                              field_col: str = "field_name", value_col: str = "field_value") -> dict:
+    """Long-format rows (one per source and field) -> {source_file: {field_name: field_value}}."""
+    out: dict[str, dict[str, str]] = {}
+    for rec in records:
+        source, name, value = rec.get(source_col), rec.get(field_col), rec.get(value_col)
+        if any(v is None or (isinstance(v, float) and v != v) for v in (source, name, value)):
+            continue  # None or NaN
+        if str(value).strip() == "":
+            continue
+        out.setdefault(str(source), {})[str(name)] = str(value)
+    return out
+
+
+def perturb_file(source: Path, out_root: Path, work: Path, opts: argparse.Namespace | None = None,
+                 fields: dict | None = None, rel_path: str | None = None) -> list[dict]:
+    """Generate every selected variant of one local file under out_root; return manifest rows."""
+    opts = opts or make_options()
+    kind = classify(source)
+    if kind is None:
+        return []
+    ctx = Ctx(source=source, kind=kind, out_root=out_root, work=work, opts=opts, fields=fields,
+              rel_path=rel_path or source.name)
+    for pid in opts.only:
+        try:
+            PERTURBATIONS[pid](ctx)
+        except Skip as exc:
+            ctx.skip(pid, "all", str(exc))
+        except ImportError as exc:
+            ctx.skip(pid, "all", f"library not installed: {exc.name or exc}")
+        except Exception as exc:
+            ctx._record(pid, "all", None, {}, "", "error", f"{type(exc).__name__}: {exc}")
+    return ctx.rows
+
+
+def run_batch(sources: Iterable[tuple[str, Callable[[], BinaryIO]]],
+              write_output: Callable[[str, Path], None],
+              ground_truth: dict | None = None,
+              options: argparse.Namespace | None = None,
+              log: Callable[[str], None] = print) -> list[dict]:
+    """Storage-agnostic driver.
+
+    sources       iterable of (relative path, opener); opener() returns a binary read stream.
+                  Streams need not support seek: each source is copied to local disk first.
+    write_output  called as write_output(relative_output_path, local_path) for every variant.
+    ground_truth  {source: {field_name: value}}; a source is matched by relative path,
+                  file name, or file name without extension.
+    Returns the manifest rows (MANIFEST_COLUMNS). Local copies are removed after each source.
+    """
+    opts = options or make_options()
+    ground_truth = ground_truth or {}
+    rows: list[dict] = []
+    for rel_path, opener in sources:
+        rel_path = str(rel_path)
+        name = PurePosixPath(rel_path.replace("\\", "/")).name
+        if classify(Path(name)) is None:
+            log(f"ignored (unsupported type): {rel_path}")
+            continue
+        with tempfile.TemporaryDirectory(prefix="family_a_") as tmp:
+            tmp_dir = Path(tmp)
+            for sub in ("in", "out", "work"):
+                (tmp_dir / sub).mkdir()
+            local = tmp_dir / "in" / name
+            stream = opener()
+            try:
+                with open(local, "wb") as dst:
+                    shutil.copyfileobj(stream, dst)
+            finally:
+                close = getattr(stream, "close", None)
+                if close:
+                    close()
+            fields = (ground_truth.get(rel_path) or ground_truth.get(name)
+                      or ground_truth.get(Path(name).stem))
+            file_rows = perturb_file(local, tmp_dir / "out", tmp_dir / "work", opts, fields, rel_path)
+            for row in file_rows:
+                if row["output_file"]:
+                    write_output(row["output_file"], tmp_dir / "out" / row["output_file"])
+            rows.extend(file_rows)
+            done = sum(1 for r in file_rows if r["status"] == "ok")
+            log(f"{rel_path}: {done} variants written, {len(file_rows) - done} skipped or failed")
+    return rows
+
+
+# --------------------------------------------------------------------------- #
 # Command line
 # --------------------------------------------------------------------------- #
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> tuple[argparse.Namespace, argparse.Namespace]:
+    d = DEFAULT_OPTIONS
     ap = argparse.ArgumentParser(description="Generate family A (file format and container) perturbations.")
     ap.add_argument("--input", required=True, help="gold document file, or a folder of .docx / .pdf / image files")
     ap.add_argument("--output", required=True, help="folder for perturbed files and manifest.csv")
     ap.add_argument("--ground-truth", help="JSON of field values keyed by source file name (A6, A7)")
-    ap.add_argument("--only", default=",".join(PERTURBATIONS), help="comma-separated IDs, e.g. A1,A4,A5")
-    ap.add_argument("--dpi", type=int, default=200, help="rasterization resolution (default 200)")
-    ap.add_argument("--seed", type=int, default=20261207, help="base random seed")
-    ap.add_argument("--ocr-noise", default="0.05,0.15",
+    ap.add_argument("--only", default=",".join(d["only"]), help="comma-separated IDs, e.g. A1,A4,A5")
+    ap.add_argument("--dpi", type=int, default=d["dpi"], help="rasterization resolution")
+    ap.add_argument("--seed", type=int, default=d["seed"], help="base random seed")
+    ap.add_argument("--ocr-noise", default=",".join(str(x) for x in d["ocr_noise"]),
                     help="A4 noise rates: probability of replacing each confusable character")
-    ap.add_argument("--header-footer-fields", type=int, default=2,
+    ap.add_argument("--header-footer-fields", type=int, default=d["header_footer_fields"],
                     help="A7: number of field paragraphs moved into the header or footer")
-    ap.add_argument("--truncate-fraction", type=float, default=0.5, help="A9: share of bytes kept")
-    ap.add_argument("--password", default="robustness-test", help="A9: password for protected files")
-    ap.add_argument("--heic-quality", type=int, default=90, help="A3: HEIC quality (-1 for lossless)")
+    ap.add_argument("--truncate-fraction", type=float, default=d["truncate_fraction"], help="A9: share of bytes kept")
+    ap.add_argument("--password", default=d["password"], help="A9: password for protected files")
+    ap.add_argument("--heic-quality", type=int, default=d["heic_quality"], help="A3: HEIC quality (-1 for lossless)")
     args = ap.parse_args(argv)
-    args.ocr_noise = [float(x) for x in str(args.ocr_noise).split(",") if x.strip()]
-    args.only = [x.strip().upper() for x in args.only.split(",") if x.strip()]
-    unknown = [x for x in args.only if x not in PERTURBATIONS]
-    if unknown:
-        ap.error(f"unknown perturbation id(s): {', '.join(unknown)}")
-    return args
+    try:
+        opts = make_options(**{name: getattr(args, name) for name in DEFAULT_OPTIONS})
+    except ValueError as exc:
+        ap.error(str(exc))
+    return args, opts
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+    args, opts = parse_args(argv)
     in_path, out_root = Path(args.input), Path(args.output)
     out_root.mkdir(parents=True, exist_ok=True)
     ground_truth = json.loads(Path(args.ground_truth).read_text(encoding="utf-8")) if args.ground_truth else {}
-    sources = sorted(p for p in (in_path.iterdir() if in_path.is_dir() else [in_path]) if p.is_file())
+    files = sorted(p for p in (in_path.iterdir() if in_path.is_dir() else [in_path]) if p.is_file())
 
-    rows: list[dict] = []
-    with tempfile.TemporaryDirectory(prefix="family_a_") as work:
-        for source in sources:
-            kind = classify(source)
-            if kind is None:
-                print(f"ignored (unsupported type): {source.name}")
-                continue
-            fields = ground_truth.get(source.name) or ground_truth.get(source.stem)
-            ctx = Ctx(source=source, kind=kind, out_root=out_root, work=Path(work), opts=args, fields=fields)
-            for pid in args.only:
-                try:
-                    PERTURBATIONS[pid](ctx)
-                except Skip as exc:
-                    ctx.skip(pid, "all", str(exc))
-                except Exception as exc:
-                    ctx._record(pid, "all", None, {}, "", "error", f"{type(exc).__name__}: {exc}")
-            rows.extend(ctx.rows)
-            done = sum(1 for r in ctx.rows if r["status"] == "ok")
-            print(f"{source.name}: {done} variants written, {len(ctx.rows) - done} skipped or failed")
+    def write_output(rel_path: str, local_path: Path) -> None:
+        target = out_root / rel_path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local_path, target)
+
+    rows = run_batch(((p.name, lambda p=p: open(p, "rb")) for p in files), write_output,
+                     ground_truth=ground_truth, options=opts)
 
     manifest = out_root / "manifest.csv"
     with open(manifest, "w", newline="", encoding="utf-8") as fh:
