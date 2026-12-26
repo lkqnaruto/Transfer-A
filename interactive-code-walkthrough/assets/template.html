@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="__LANG__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<meta name="claude:search" content="__SEARCH__">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e9f5ee);--soft:light-dark(#55605a,#9db3a7);--band:light-dark(#00a862,#0a5a3a);--sheet:light-dark(#fff,#07130d);--mist:light-dark(#dcf6e9,#123a28);--card:light-dark(#0b0b10,#eafaf2);--cardink:light-dark(#fff,#0b0b10);--cardsoft:light-dark(#a9b8b0,#4b5a52);--cardbox:light-dark(#1d2320,#cfeedd);--mark:light-dark(#5ff0b0,#00653c);
+--kw:light-dark(#00784a,#46e09d);--str:light-dark(#a8420c,#ffb37a);--ty:light-dark(#1d56c4,#8ab4ff);--cm:light-dark(#66716b,#8a9f94);
+--sans:Inter,"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,"PingFang SC","Microsoft YaHei",monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip}
+.in{max-width:1240px;margin:0 auto;padding-inline:max(16px,2.5vw)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-block:26px 14px}
+h1{margin:0;font:500 clamp(28px,4vw,40px)/1.1 "Space Grotesk",var(--sans)}
+.top p{margin:10px 0 0;max-width:46em;color:var(--soft)}
+nav{position:sticky;top:0;z-index:3;background:var(--bg)}
+nav .in{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav button{flex:none;min-height:48px;padding:0 14px;font-size:15px;color:var(--soft);border-bottom:4px solid transparent}
+nav button:first-child{margin-left:-14px}
+nav button[aria-current=true]{color:var(--ink);font-weight:600;border-color:var(--band)}
+</style>
+<header class="in top">
+  <h1>__TITLE__</h1>
+  <p>__INTRO__</p>
+</header>
+<nav aria-label="__UI_SECTIONS__"><div class="in" id="nav"></div></nav>
+
+<style>
+main{background:var(--band);padding-block:22px 40px}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 372px;gap:20px}
+#code{background:var(--sheet);padding-block:14px;font:13.5px/1.75 var(--mono);outline-offset:-3px}
+.ln{display:grid;grid-template-columns:46px minmax(0,1fr);padding-right:14px;cursor:pointer;scroll-margin-block:70px}
+.ln i{font-style:normal;text-align:right;padding-right:14px;color:var(--cm);user-select:none}
+.ln span.c{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:var(--h);text-indent:calc(var(--h)*-1)}
+.ln.void{cursor:default}
+.ln.on{background:var(--mist);box-shadow:inset 5px 0 var(--band)}
+.ln.on i{color:var(--ink);font-weight:600}
+.kw{color:var(--kw);font-weight:600}.str{color:var(--str)}.ty{color:var(--ty)}.cm{color:var(--cm)}
+.ln.on [data-k]{text-decoration:underline dotted 1.5px;text-underline-offset:4px}
+.ln [data-k].hot{background:var(--band);color:light-dark(#0b0b10,#fff);text-decoration:none}
+.side{position:relative}
+#card{position:absolute;inset:0 0 auto 0;background:var(--card);color:var(--cardink);padding:16px 20px 20px;transition:transform .14s ease-out;display:grid;gap:14px;align-content:start}
+#card header{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:var(--cardsoft)}
+#pin{min-height:44px;padding:0 0 0 12px;font-size:14px;color:var(--mark);font-weight:600}
+#card p{margin:0}
+#zh{font-size:17px;line-height:1.6}
+#card h2{margin:0 0 5px;font:600 13px/1.4 var(--sans);color:var(--cardsoft)}
+#card pre{margin:0;padding:10px 12px;background:var(--cardbox);font:13px/1.65 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+#ex p,#nt p,#tk p{font-size:15px}
+#nt h2{color:light-dark(#ffd166,#8a4b00)}
+#tk{border-top:1px solid var(--cardsoft);padding-top:12px}
+#tk h2 code{font:600 15px var(--mono);color:var(--mark)}
+#card [hidden]{display:none}
+.foot{margin-top:18px;color:light-dark(#0b0b10,#e9f5ee);font-size:14px}
+.foot table{border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}
+.foot th,.foot td{padding:4px 22px 4px 0;text-align:left;font-weight:400}
+.foot th{font-weight:600}
+@media(max-width:1079px){
+  .work{display:block}
+  main .in{padding-inline:0}
+  .foot{padding-inline:16px}
+  main{padding-block:0 300px}
+  #code{padding-block:10px}
+  .ln{scroll-margin-block:64px 300px}
+  #card{position:fixed;inset:auto 0 0 0;height:280px;overflow-y:auto;z-index:4;transform:none!important;padding:8px 20px 16px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px;row-gap:10px}
+  #card header{grid-column:1/-1;position:sticky;top:-8px;background:var(--card);margin-top:-8px}
+  .a,.b{display:grid;gap:12px;align-content:start}
+}
+@media(min-width:1080px){.a,.b{display:contents}#tk{order:9}}
+@media(max-width:600px){
+  #code{font-size:12.5px}
+  .ln{grid-template-columns:36px minmax(0,1fr);padding-right:10px}.ln i{padding-right:9px}
+  #card{grid-template-columns:minmax(0,1fr);height:44vh}
+  main{padding-bottom:48vh}.ln{scroll-margin-bottom:48vh}
+}
+</style>
+<main>
+  <div class="in">
+    <div class="work">
+      <div id="code" tabindex="0" role="listbox" aria-label="__UI_CODE__"></div>
+      <aside class="side"><div id="card">
+        <header><span id="no"></span><button id="pin" type="button">__UI_PIN__</button></header>
+        <div class="a">
+          <p id="zh"></p>
+          <div id="tk"><h2>__UI_SYMBOL__ <code></code></h2><p></p></div>
+        </div>
+        <div class="b">
+          <div id="py"><h2>__PEER_LABEL__</h2><pre></pre></div>
+          <div id="ex"><h2>__UI_EXAMPLE__</h2><p></p></div>
+          <div id="nt"><h2>__UI_NOTE__</h2><p></p></div>
+        </div>
+      </div></aside>
+    </div>
+    __FOOT__
+  </div>
+</main>
+
+<script>
+{
+// Filled in by scripts/build.py. Edit the walkthrough JSON and rebuild; do not edit the data here.
+const W = __DATA__;
+const L = W.lines, K = W.symbols, UI = W.ui;
+const CLS = { keyword: 'kw', type: 'ty', plain: '' };
+
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Alternation order: symbols, then strings, then a trailing comment. The leftmost match wins.
+const N = K.length;
+const re = new RegExp([...K.map(k => '(' + k.match + ')'), '("(?:[^"\\\\]|\\\\.)*"|\'(?:[^\'\\\\]|\\\\.)*\')', '(' + W.inline_comment + ')'].join('|'), 'g');
+
+function paint(r) {
+  const code = r.code;
+  if (r.comment) return `<span class="cm">${esc(code)}</span>`;
+  let out = '', at = 0;
+  for (const m of code.matchAll(re)) {
+    if (!m[0]) continue;
+    const i = m.slice(1, N + 1).findIndex(x => x !== undefined);
+    // Whole words only, so part of a longer name is never taken for a symbol
+    if (i >= 0) {
+      const before = code[m.index - 1] || '', after = code[m.index + m[0].length] || '';
+      if (/^\w/.test(m[0]) && /[\w$.]/.test(before)) continue;
+      if (/\w$/.test(m[0]) && /\w/.test(after)) continue;
+    }
+    out += esc(code.slice(at, m.index));
+    if (i >= 0) out += `<span class="${CLS[K[i].kind] || ''}" data-k="${i}">${esc(m[0])}</span>`;
+    else out += `<span class="${m[N + 1] !== undefined ? 'str' : 'cm'}">${esc(m[0])}</span>`;
+    at = m.index + m[0].length;
+  }
+  return out + esc(code.slice(at));
+}
+
+const rows = [], secs = [];
+for (const x of L) {
+  if (x.section) secs.push({ name: x.section, start: rows.length });
+  else rows.push({ ...x, sec: secs.length - 1 });
+}
+$('code').innerHTML = rows.map((r, i) => {
+  const ind = r.code.match(/^ */)[0].length;
+  return `<div class="ln${r.say ? '' : ' void'}" id="l${i}" data-i="${i}" ${r.say ? 'role="option"' : 'aria-hidden="true"'} style="--h:${ind + 4}ch"><i>${i + 1}</i><span class="c">${paint(r) || ' '}</span></div>`;
+}).join('');
+$('nav').innerHTML = secs.map((s, i) => `<button type="button" data-s="${i}">${esc(s.name)}</button>`).join('');
+
+let cur = -1, pinned = false, hot = null;
+const wide = matchMedia('(min-width:1080px)');
+const put = (id, v) => { $(id).hidden = !v; if (v) $(id).lastElementChild.textContent = v; };
+// Drop the shared indent so a snippet starts at the left edge
+const flat = s => { const a = s.split('\n'), n = Math.min(...a.map(l => l.match(/^ */)[0].length)); return a.map(l => l.slice(n)).join('\n'); };
+
+function place() {
+  if (!wide.matches || cur < 0) return;
+  const card = $('card'), side = card.parentElement.getBoundingClientRect(), ln = $('l' + cur).getBoundingClientRect(), h = card.offsetHeight;
+  let y = Math.max(62, Math.min(ln.top - 14, innerHeight - h - 14)) - side.top;
+  y = Math.max(0, Math.min(y, side.height - h));
+  card.style.transform = `translateY(${Math.round(y)}px)`;
+}
+function symbol(el) {
+  if (hot) hot.classList.remove('hot');
+  hot = el;
+  $('tk').hidden = !el;
+  if (el) {
+    const k = K[+el.dataset.k];
+    el.classList.add('hot');
+    $('tk').querySelector('code').textContent = k.name;
+    $('tk').querySelector('p').textContent = k.say;
+  }
+}
+function show(i) {
+  const r = rows[i];
+  if (!r || !r.say) return;
+  if (i !== cur) {
+    if (cur >= 0) { $('l' + cur).classList.remove('on'); $('l' + cur).removeAttribute('aria-selected'); }
+    cur = i;
+    $('l' + i).classList.add('on');
+    $('l' + i).setAttribute('aria-selected', 'true');
+    $('code').setAttribute('aria-activedescendant', 'l' + i);
+    $('no').textContent = UI.line.replace('{n}', i + 1).replace('{s}', secs[r.sec].name);
+    $('zh').textContent = r.say;
+    put('py', r.peer && flat(r.peer)); put('ex', r.example); put('nt', r.note);
+    $('card').scrollTop = 0;
+    document.querySelectorAll('#nav button').forEach((b, n) => b.setAttribute('aria-current', n === r.sec));
+  }
+}
+function pin(v) { pinned = v; $('pin').textContent = v ? UI.unpin : UI.pin; $('pin').setAttribute('aria-pressed', v); }
+
+$('code').addEventListener('pointerover', e => {
+  const ln = e.target.closest('.ln');
+  if (!ln || (pinned && +ln.dataset.i !== cur)) return;
+  show(+ln.dataset.i);
+  symbol(+ln.dataset.i === cur ? e.target.closest('[data-k]') : null);
+  place();
+});
+$('code').addEventListener('click', e => {
+  const ln = e.target.closest('.ln');
+  if (!ln || !rows[+ln.dataset.i].say) return;
+  const same = +ln.dataset.i === cur, k = e.target.closest('[data-k]');
+  if (pinned && same && !k) pin(false);
+  else { show(+ln.dataset.i); symbol(k); if (e.pointerType !== 'touch') pin(true); }
+  place();
+});
+$('pin').addEventListener('click', () => pin(!pinned));
+function go(i) { pin(false); show(i); symbol(null); place(); }
+$('nav').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const i = secs[+b.dataset.s].start;
+  $('l' + i).scrollIntoView({ block: 'start' });
+  go(i);
+});
+$('code').addEventListener('keydown', e => {
+  const d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (!d) return;
+  e.preventDefault();
+  let i = cur + d;
+  while (rows[i] && !rows[i].say) i += d;
+  if (rows[i]) { $('l' + i).scrollIntoView({ block: 'nearest' }); go(i); }
+});
+addEventListener('keydown', e => { if (e.key === 'Escape') pin(false); });
+addEventListener('scroll', place, { passive: true });
+addEventListener('resize', place);
+
+symbol(null);
+show(W.start);
+place();
+document.fonts?.ready.then(place);
+}
+</script>
+</body>
+</html>

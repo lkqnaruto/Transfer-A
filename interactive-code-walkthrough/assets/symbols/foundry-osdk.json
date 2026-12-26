@@ -1,0 +1,7 @@
+[
+  {"name":"Osdk.Instance<T>","match":"Osdk\\.Instance(?=<)","kind":"type","say":"尖括号里那种对象类型的一个具体对象，例如“诊所 A”，不是整个列表。"},
+  {"name":"Double","match":"Double","kind":"type","say":"Foundry 给 number 起的别名，相当于 float。"},
+  {"name":"$eq","match":"\\$eq","kind":"type","say":"Foundry 的筛选写法，equal 的缩写，表示“等于”。类似的还有 $gt（大于）。"},
+  {"name":".where()","match":"\\.where","kind":"type","say":"筛选，相当于 SQL 的 WHERE。"},
+  {"name":".asyncIter()","match":"\\.asyncIter\\(\\)","kind":"type","say":"让这批数据可以一条一条地异步读取，不用一次全部装进内存。"}
+]
